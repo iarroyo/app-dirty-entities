@@ -1,12 +1,7 @@
 import { pageTitle } from 'ember-page-title';
-import { WelcomePage } from 'ember-welcome-page';
+import UserForm from 'app-dirty-entities/components/user-form';
 
 <template>
-  {{pageTitle "AppDirtyEntities"}}
-
-  {{outlet}}
-
-  {{! The following component displays Ember's default welcome message. }}
-  <WelcomePage @extension="gts" />
-  {{! Feel free to remove this! }}
+  {{pageTitle 'Dirty Entity Demo'}}
+  <UserForm />
 </template>

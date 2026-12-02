@@ -1,0 +1,244 @@
+import { dirtyEntity } from 'app-dirty-entities/utils/dirty-entity';
+import { module, test } from 'qunit';
+import { setupTest } from 'app-dirty-entities/tests/helpers';
+
+module('Unit | Utility | dirty-entity', function (hooks) {
+  setupTest(hooks);
+
+  // -------------------------------------------------------------------------
+  // Initial state
+  // -------------------------------------------------------------------------
+
+  module('initial state', function () {
+    test('isDirty is false on creation', function (assert) {
+      const e = dirtyEntity({ name: 'Alice', age: 30 });
+      assert.false(e.isDirty);
+    });
+
+    test('dirtyFields is empty on creation', function (assert) {
+      const e = dirtyEntity({ name: 'Alice', age: 30 });
+      assert.deepEqual(e.dirtyFields, []);
+    });
+
+    test('initial primitive values are accessible', function (assert) {
+      const e = dirtyEntity({ name: 'Alice', age: 30, active: true });
+      assert.strictEqual(e.name, 'Alice');
+      assert.strictEqual(e.age, 30);
+      assert.true(e.active);
+    });
+
+    test('initial array values are accessible', function (assert) {
+      const e = dirtyEntity({ tags: ['a', 'b'] });
+      assert.deepEqual([...e.tags], ['a', 'b']);
+    });
+
+    test('initial Map values are accessible', function (assert) {
+      const e = dirtyEntity({ meta: new Map([['key', 'val']]) });
+      assert.strictEqual(e.meta.get('key'), 'val');
+    });
+
+    test('initial Set values are accessible', function (assert) {
+      const e = dirtyEntity({ roles: new Set(['admin', 'user']) });
+      assert.true(e.roles.has('admin'));
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Primitives
+  // -------------------------------------------------------------------------
+
+  module('primitives', function () {
+    test('setting a primitive marks it dirty', function (assert) {
+      const e = dirtyEntity({ name: 'Alice' });
+      e.name = 'Bob';
+      assert.true(e.isDirty);
+      assert.deepEqual(e.dirtyFields, ['name']);
+    });
+
+    test('setting a primitive to the same value does not mark it dirty', function (assert) {
+      const e = dirtyEntity({ name: 'Alice' });
+      e.name = 'Alice';
+      assert.false(e.isDirty);
+    });
+
+    test('only the changed primitive appears in dirtyFields', function (assert) {
+      const e = dirtyEntity({ name: 'Alice', age: 30 });
+      e.age = 31;
+      assert.deepEqual(e.dirtyFields, ['age']);
+    });
+
+    test('null and undefined primitives are supported', function (assert) {
+      const e = dirtyEntity({ value: null as null | string });
+      assert.false(e.isDirty);
+      e.value = 'hello';
+      assert.true(e.isDirty);
+    });
+
+    test('number 0 and boolean false are not considered dirty', function (assert) {
+      const e = dirtyEntity({ count: 0, flag: false });
+      assert.false(e.isDirty);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Arrays
+  // -------------------------------------------------------------------------
+
+  module('arrays', function () {
+    test('pushing to an array marks it dirty', function (assert) {
+      const e = dirtyEntity({ tags: ['a', 'b'] });
+      e.tags.push('c');
+      assert.true(e.isDirty);
+      assert.deepEqual(e.dirtyFields, ['tags']);
+    });
+
+    test('removing from an array marks it dirty', function (assert) {
+      const e = dirtyEntity({ tags: ['a', 'b'] });
+      e.tags.pop();
+      assert.true(e.isDirty);
+    });
+
+    test('mutating then restoring an array removes it from dirtyFields', function (assert) {
+      const e = dirtyEntity({ tags: ['a', 'b'] });
+      e.tags.push('c');
+      e.tags.pop();
+      assert.false(e.isDirty);
+    });
+
+    test('replacing an array property marks it dirty', function (assert) {
+      const e = dirtyEntity({ tags: ['a', 'b'] as string[] });
+      e.tags = ['x', 'y', 'z'];
+      assert.deepEqual([...e.tags], ['x', 'y', 'z']);
+      assert.true(e.isDirty);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Maps
+  // -------------------------------------------------------------------------
+
+  module('maps', function () {
+    test('setting a new map entry marks it dirty', function (assert) {
+      const e = dirtyEntity({ meta: new Map<string, string>([['k', 'v']]) });
+      e.meta.set('k2', 'v2');
+      assert.true(e.isDirty);
+      assert.deepEqual(e.dirtyFields, ['meta']);
+    });
+
+    test('updating an existing map entry marks it dirty', function (assert) {
+      const e = dirtyEntity({ meta: new Map([['k', 'v']]) });
+      e.meta.set('k', 'changed');
+      assert.true(e.isDirty);
+    });
+
+    test('deleting a map entry marks it dirty', function (assert) {
+      const e = dirtyEntity({ meta: new Map([['k', 'v']]) });
+      e.meta.delete('k');
+      assert.true(e.isDirty);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Sets
+  // -------------------------------------------------------------------------
+
+  module('sets', function () {
+    test('adding a value to a set marks it dirty', function (assert) {
+      const e = dirtyEntity({ roles: new Set(['admin']) });
+      e.roles.add('editor');
+      assert.true(e.isDirty);
+      assert.deepEqual(e.dirtyFields, ['roles']);
+    });
+
+    test('deleting a value from a set marks it dirty', function (assert) {
+      const e = dirtyEntity({ roles: new Set(['admin']) });
+      e.roles.delete('admin');
+      assert.true(e.isDirty);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Mixed entity
+  // -------------------------------------------------------------------------
+
+  module('mixed entity', function () {
+    test('tracks multiple dirty fields simultaneously', function (assert) {
+      const e = dirtyEntity({
+        name: 'Alice',
+        tags: ['a'],
+        meta: new Map([['k', 'v']]),
+        roles: new Set(['admin']),
+      });
+
+      e.name = 'Bob';
+      e.tags.push('b');
+      e.meta.set('k', 'changed');
+
+      assert.true(e.isDirty);
+      assert.deepEqual(e.dirtyFields, ['name', 'tags', 'meta']);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // reset()
+  // -------------------------------------------------------------------------
+
+  module('reset()', function () {
+    test('reset clears dirty state for primitives', function (assert) {
+      const e = dirtyEntity({ name: 'Alice' });
+      e.name = 'Bob';
+      e.reset();
+      assert.false(e.isDirty);
+      assert.strictEqual(e.name, 'Alice');
+    });
+
+    test('reset restores original array contents', function (assert) {
+      const e = dirtyEntity({ tags: ['a', 'b'] });
+      e.tags.push('c');
+      e.reset();
+      assert.false(e.isDirty);
+      assert.deepEqual([...e.tags], ['a', 'b']);
+    });
+
+    test('reset restores original map contents', function (assert) {
+      const e = dirtyEntity({ meta: new Map([['k', 'v']]) });
+      e.meta.set('k', 'changed');
+      e.meta.set('extra', 'value');
+      e.reset();
+      assert.false(e.isDirty);
+      assert.strictEqual(e.meta.get('k'), 'v');
+      assert.false(e.meta.has('extra'));
+    });
+
+    test('reset restores original set contents', function (assert) {
+      const e = dirtyEntity({ roles: new Set(['admin']) });
+      e.roles.add('editor');
+      e.roles.delete('admin');
+      e.reset();
+      assert.false(e.isDirty);
+      assert.true(e.roles.has('admin'));
+      assert.false(e.roles.has('editor'));
+    });
+
+    test('reset clears all dirty fields at once', function (assert) {
+      const e = dirtyEntity({ name: 'Alice', age: 30, tags: ['x'] });
+      e.name = 'Bob';
+      e.age = 99;
+      e.tags.push('y');
+      e.reset();
+      assert.false(e.isDirty);
+      assert.deepEqual(e.dirtyFields, []);
+    });
+
+    test('the same entity can be reset multiple times', function (assert) {
+      const e = dirtyEntity({ name: 'Alice' });
+      e.name = 'Bob';
+      e.reset();
+      e.name = 'Carol';
+      assert.true(e.isDirty);
+      e.reset();
+      assert.false(e.isDirty);
+      assert.strictEqual(e.name, 'Alice');
+    });
+  });
+});
