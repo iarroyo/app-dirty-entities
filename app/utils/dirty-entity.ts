@@ -91,10 +91,7 @@ const META = new Set<string>(['isDirty', 'dirtyFields', 'reset']);
  * Collects all string-keyed data properties for an entity, including
  * accessor descriptors on the prototype chain (e.g. `@tracked` fields).
  *
- * Throws if:
- * - The entity has own symbol-keyed properties (not supported).
- * - A prototype accessor exists that has no matching own property on the
- *   instance (e.g. `@tracked` field not assigned in the constructor).
+ * Throws if the entity has own symbol-keyed properties (not supported).
  */
 function collectKeys(entity: object): string[] {
   // Symbol keys are not supported
@@ -107,30 +104,21 @@ function collectKeys(entity: object): string[] {
   }
 
   const ownKeys = new Set(Object.keys(entity));
-  const missed: string[] = [];
+  const protoKeys: string[] = [];
 
   let proto = Object.getPrototypeOf(entity);
   while (proto !== null && proto !== Object.prototype) {
     for (const key of Object.getOwnPropertyNames(proto)) {
-      if (key === 'constructor' || ownKeys.has(key)) continue;
+      if (key === 'constructor' || ownKeys.has(key) || protoKeys.includes(key))
+        continue;
       const desc = Object.getOwnPropertyDescriptor(proto, key);
-      // accessor descriptor = @tracked or any other getter/setter property
-      if (desc?.get) missed.push(key);
+      // accessor descriptor on prototype = @tracked field
+      if (desc?.get) protoKeys.push(key);
     }
     proto = Object.getPrototypeOf(proto);
   }
 
-  if (missed.length > 0) {
-    throw new Error(
-      `[dirtyEntity] Cannot track: [${missed.join(', ')}]. ` +
-        `These are accessor descriptors on the prototype (e.g. @tracked) but have no ` +
-        `matching own property on the instance. ` +
-        `Make sure to initialise every @tracked field in the constructor: ` +
-        `\`this.fieldName = initialValue\`.`,
-    );
-  }
-
-  return [...ownKeys];
+  return [...ownKeys, ...protoKeys];
 }
 
 /**
@@ -205,7 +193,7 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
     const dirty: string[] = [];
     const raw = entity as Record<string, SupportedValue>;
 
-    for (const key of Object.keys(entity)) {
+    for (const key of Object.keys(fieldKinds)) {
       const current = raw[key];
 
       switch (fieldKinds[key]) {
@@ -307,14 +295,18 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
       if (prop === 'isDirty') return computeDirtyFields().length > 0;
       if (prop === 'dirtyFields') return computeDirtyFields();
       if (prop === 'reset') return reset;
-      return Reflect.get(target, prop, receiver);
+      // Use `target` as receiver so prototype getter/setters (e.g. @tracked)
+      // see the entity instance as `this`, not the proxy. This matters when
+      // the decorator implementation uses a WeakMap keyed by `this`.
+      return Reflect.get(target, prop, target);
     },
 
     set(target, prop, value, receiver) {
       if (typeof prop === 'symbol')
         return Reflect.set(target, prop, value, receiver);
       if (META.has(prop)) return false;
-      return Reflect.set(target, prop, value, receiver);
+      // Same reasoning as `get`: ensure the entity instance is `this`.
+      return Reflect.set(target, prop, value, target);
     },
 
     has(target, prop) {

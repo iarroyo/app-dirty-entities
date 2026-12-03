@@ -2,7 +2,7 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
-import { trackedArray, trackedObject } from '@ember/reactive/collections';
+import { trackedArray } from '@ember/reactive/collections';
 import { dirtyEntity } from 'app-dirty-entities/utils/dirty-entity';
 
 // ---------------------------------------------------------------------------
@@ -20,17 +20,26 @@ const INITIAL_USER = {
 
 type UserShape = typeof INITIAL_USER;
 
+class User {
+  @tracked name = '';
+  @tracked email = '';
+  @tracked age = 0;
+  @tracked bio = '';
+  @tracked role = '';
+  tags: string[] = [];
+
+  constructor(data: UserShape) {
+    this.name = data.name;
+    this.email = data.email;
+    this.age = data.age;
+    this.bio = data.bio;
+    this.role = data.role;
+    this.tags = trackedArray([...data.tags]) as unknown as string[];
+  }
+}
+
 function makeUser(values: UserShape = INITIAL_USER) {
-  return dirtyEntity(
-    trackedObject({
-      name: values.name,
-      email: values.email,
-      age: values.age,
-      bio: values.bio,
-      role: values.role,
-      tags: trackedArray([...values.tags]) as unknown as string[],
-    }),
-  );
+  return dirtyEntity(new User(values));
 }
 
 // ---------------------------------------------------------------------------
