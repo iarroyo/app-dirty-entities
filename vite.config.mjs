@@ -5,9 +5,11 @@ import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
 import postcss from 'postcss';
 
-/** Runs PostCSS + Tailwind on any CSS bundle that still contains @tailwind
- *  directives after Vite assembles the output. Needed because Embroider's
- *  virtual CSS modules bypass Vite's built-in PostCSS transform. */
+/** Runs PostCSS + Tailwind on any CSS that contains @tailwind directives.
+ *  Embroider's virtual CSS modules bypass Vite's built-in PostCSS transform,
+ *  so we hook in at two points:
+ *  - `transform` (enforce: post) — covers the dev server
+ *  - `generateBundle`            — covers the production build */
 function tailwindPlugin() {
   const processor = postcss([
     tailwindcss({ config: './tailwind.config.cjs' }),
@@ -16,6 +18,13 @@ function tailwindPlugin() {
 
   return {
     name: 'embroider-tailwind',
+    enforce: 'post',
+    async transform(code, id) {
+      if (!/\.css(\?.*)?$/.test(id)) return null;
+      if (!code.includes('@tailwind')) return null;
+      const result = await processor.process(code, { from: id.split('?')[0] });
+      return { code: result.css, map: null };
+    },
     async generateBundle(_options, bundle) {
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'asset' || !chunk.fileName.endsWith('.css')) continue;
