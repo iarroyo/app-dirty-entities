@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type Primitive = string | number | boolean | bigint | symbol | null | undefined;
 
 /** Meta-properties added to the wrapped entity. */
@@ -37,20 +33,12 @@ export type EntityShape = Record<string, SupportedValue>;
  */
 export type DirtyEntity<T extends object> = T & DirtyEntityMeta;
 
-// ---------------------------------------------------------------------------
-// Internal brand — identifies proxies created by dirtyEntity at runtime
-// ---------------------------------------------------------------------------
-
 const BRAND = new WeakSet<object>();
 
 /** Returns true if the value is a proxy produced by `dirtyEntity`. */
 function isDirtyEntity(value: unknown): value is DirtyEntity<object> {
   return typeof value === 'object' && value !== null && BRAND.has(value);
 }
-
-// ---------------------------------------------------------------------------
-// Internal equality helpers
-// ---------------------------------------------------------------------------
 
 function shallowArrayEqual(a: unknown[], b: unknown[]): boolean {
   if (a.length !== b.length) return false;
@@ -81,10 +69,6 @@ function shallowSetEqual(a: Set<unknown>, b: Set<unknown>): boolean {
   }
   return true;
 }
-
-// ---------------------------------------------------------------------------
-// Implementation
-// ---------------------------------------------------------------------------
 
 type FieldKind = 'primitive' | 'array' | 'map' | 'set' | 'dirtyEntity';
 
