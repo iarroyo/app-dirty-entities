@@ -180,6 +180,79 @@ module('Unit | Utility | dirty-entity', function (hooks) {
   });
 
   // -------------------------------------------------------------------------
+  // validation
+  // -------------------------------------------------------------------------
+
+  module('validation', function () {
+    test('throws when entity has symbol-keyed properties', function (assert) {
+      const sym = Symbol('id');
+      const entity = { name: 'Alice', [sym]: 42 } as unknown as Record<
+        string,
+        string
+      >;
+      assert.throws(
+        () => dirtyEntity(entity),
+        /Symbol-keyed properties are not supported/,
+      );
+    });
+
+    test('throws when a field value is a plain object', function (assert) {
+      const entity = { address: { city: 'NY' } } as unknown as Record<
+        string,
+        string
+      >;
+      assert.throws(
+        () => dirtyEntity(entity),
+        /Field "address" is a plain object/,
+      );
+    });
+
+    test('throws with a helpful message pointing to the offending field', function (assert) {
+      const entity = { name: 'Alice', config: { debug: true } } as unknown as Record<
+        string,
+        string
+      >;
+      assert.throws(() => dirtyEntity(entity), /Field "config"/);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // nested DirtyEntity
+  // -------------------------------------------------------------------------
+
+  module('nested DirtyEntity', function () {
+    test('accepts a DirtyEntity field without throwing', function (assert) {
+      const address = dirtyEntity({ city: 'NY' });
+      assert.ok(dirtyEntity({ name: 'Alice', address }));
+    });
+
+    test('is not dirty when nested reference is unchanged', function (assert) {
+      const address = dirtyEntity({ city: 'NY' });
+      const user = dirtyEntity({ name: 'Alice', address });
+      address.city = 'LA';
+      assert.false(user.isDirty);
+    });
+
+    test('is dirty when nested reference is replaced', function (assert) {
+      const address = dirtyEntity({ city: 'NY' });
+      const user = dirtyEntity({ name: 'Alice', address });
+      user.address = dirtyEntity({ city: 'LA' });
+      assert.true(user.isDirty);
+      assert.deepEqual(user.dirtyFields, ['address']);
+    });
+
+    test('reset() restores the original nested reference', function (assert) {
+      const address = dirtyEntity({ city: 'NY' });
+      const user = dirtyEntity({ name: 'Alice', address });
+      const original = user.address;
+      user.address = dirtyEntity({ city: 'LA' });
+      user.reset();
+      assert.false(user.isDirty);
+      assert.strictEqual(user.address, original);
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // reset()
   // -------------------------------------------------------------------------
 

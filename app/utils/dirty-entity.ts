@@ -6,7 +6,11 @@ type Primitive = string | number | boolean | bigint | symbol | null | undefined;
 
 /** Supported property value types for a dirty-tracked entity. */
 export type SupportedValue =
-  Primitive | Array<unknown> | Map<unknown, unknown> | Set<unknown>;
+  | Primitive
+  | Array<unknown>
+  | Map<unknown, unknown>
+  | Set<unknown>
+  | DirtyEntity<EntityShape>; // nested wrapped entity — compared by reference
 
 /** Constraint for the plain-object shape passed to `dirtyEntity`. */
 export type EntityShape = Record<string, SupportedValue>;
@@ -26,6 +30,17 @@ export interface DirtyEntityMeta {
  * `dirtyFields`, and `reset()`.
  */
 export type DirtyEntity<T extends EntityShape> = T & DirtyEntityMeta;
+
+// ---------------------------------------------------------------------------
+// Internal brand — identifies proxies created by dirtyEntity at runtime
+// ---------------------------------------------------------------------------
+
+const BRAND = new WeakSet<object>();
+
+/** Returns true if the value is a proxy produced by `dirtyEntity`. */
+function isDirtyEntity(value: unknown): value is DirtyEntity<EntityShape> {
+  return typeof value === 'object' && value !== null && BRAND.has(value);
+}
 
 // ---------------------------------------------------------------------------
 // Internal equality helpers
@@ -62,49 +77,29 @@ function shallowSetEqual(a: Set<unknown>, b: Set<unknown>): boolean {
 // Implementation
 // ---------------------------------------------------------------------------
 
-type FieldKind = 'primitive' | 'array' | 'map' | 'set';
+type FieldKind = 'primitive' | 'array' | 'map' | 'set' | 'dirtyEntity';
 
 const META = new Set<string>(['isDirty', 'dirtyFields', 'reset']);
 
 /**
- * Wraps a plain entity object so you can detect which properties are dirty.
- *
- * The entity itself is responsible for its own reactivity — `dirtyEntity`
- * does **not** wrap values in tracked stores. Pass in an object whose
- * properties are already reactive (e.g. a class with `@tracked` fields, or
- * collections that are already `trackedArray` / `trackedMap` / `trackedSet`).
- *
- * - **Primitives** are compared with `Object.is`.
- * - **Arrays** are compared shallowly (element-by-element `Object.is`).
- * - **Maps** are compared shallowly by entry value (`Object.is`).
- * - **Sets** are compared shallowly by membership.
- *
- * Because `isDirty` and `dirtyFields` read from the entity directly they
- * automatically entangle with whatever reactive system the entity uses.
- *
- * @example
- * ```ts
- * const user = dirtyEntity(trackedUser);
- *
- * user.name = 'Bob';
- * user.tags.push('editor');
- *
- * user.isDirty;      // true
- * user.dirtyFields;  // ['name', 'tags']
- *
- * user.reset();
- * user.isDirty;      // false
- * ```
- */
-/**
  * Collects all string-keyed data properties for an entity, including
  * accessor descriptors on the prototype chain (e.g. `@tracked` fields).
- * Throws in development if any prototype accessor is found that was NOT
- * captured by `Object.keys()` — this means the accessor is defined on the
- * prototype but no matching own-property value exists on the instance,
- * indicating the property won't be tracked.
+ *
+ * Throws if:
+ * - The entity has own symbol-keyed properties (not supported).
+ * - A prototype accessor exists that has no matching own property on the
+ *   instance (e.g. `@tracked` field not assigned in the constructor).
  */
 function collectKeys(entity: object): string[] {
+  // Symbol keys are not supported
+  const symbolKeys = Object.getOwnPropertySymbols(entity);
+  if (symbolKeys.length > 0) {
+    const names = symbolKeys.map((s) => s.toString()).join(', ');
+    throw new Error(
+      `[dirtyEntity] Symbol-keyed properties are not supported: [${names}].`,
+    );
+  }
+
   const ownKeys = new Set(Object.keys(entity));
   const missed: string[] = [];
 
@@ -132,6 +127,39 @@ function collectKeys(entity: object): string[] {
   return [...ownKeys];
 }
 
+/**
+ * Wraps a plain entity object so you can detect which properties are dirty.
+ *
+ * The entity itself is responsible for its own reactivity — `dirtyEntity`
+ * does **not** wrap values in tracked stores. Pass in an object whose
+ * properties are already reactive (e.g. a class with `@tracked` fields, or
+ * collections that are already `trackedArray` / `trackedMap` / `trackedSet`).
+ *
+ * Supported field types:
+ * - **Primitives** — compared with `Object.is`.
+ * - **Arrays** — compared shallowly (element-by-element `Object.is`).
+ * - **Maps** — compared shallowly by entry value (`Object.is`).
+ * - **Sets** — compared shallowly by membership.
+ * - **DirtyEntity** — a nested entity already wrapped by `dirtyEntity`,
+ *   compared by reference (`Object.is`). The nested entity manages its own
+ *   dirty state; the parent only tracks whether the reference was swapped.
+ *
+ * Plain objects are **not** allowed as field values. Wrap them with
+ * `dirtyEntity()` first if you need to track a nested entity.
+ *
+ * @example
+ * ```ts
+ * const address = dirtyEntity({ city: 'NY', zip: '10001' });
+ * const user = dirtyEntity({ name: 'Alice', address });
+ *
+ * user.name = 'Bob';
+ * user.address.city = 'LA';   // tracked by address itself
+ *
+ * user.isDirty;      // true  (name changed)
+ * user.dirtyFields;  // ['name']  (address reference didn't change)
+ * address.isDirty;   // true  (city changed)
+ * ```
+ */
 export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
   const fieldKinds: Record<string, FieldKind> = {};
 
@@ -139,9 +167,12 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
   const snapshots: Record<string, SupportedValue> = {};
 
   for (const key of collectKeys(entity)) {
-    const v = entity[key as keyof T];
+    const v = entity[key as keyof T] as SupportedValue;
 
-    if (Array.isArray(v)) {
+    if (isDirtyEntity(v)) {
+      fieldKinds[key] = 'dirtyEntity';
+      snapshots[key] = v; // snapshot is the reference itself
+    } else if (Array.isArray(v)) {
       fieldKinds[key] = 'array';
       snapshots[key] = [...v];
     } else if (v instanceof Map) {
@@ -150,6 +181,12 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
     } else if (v instanceof Set) {
       fieldKinds[key] = 'set';
       snapshots[key] = new Set(v);
+    } else if (typeof v === 'object' && v !== null) {
+      // Plain object — not a supported value type
+      throw new Error(
+        `[dirtyEntity] Field "${key}" is a plain object. ` +
+          `Wrap it with dirtyEntity() first and pass the result as the field value.`,
+      );
     } else {
       fieldKinds[key] = 'primitive';
       snapshots[key] = v;
@@ -167,6 +204,7 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
 
       switch (fieldKinds[key]) {
         case 'primitive':
+        case 'dirtyEntity': // reference equality — same as primitive
           if (!Object.is(current, snapshots[key])) dirty.push(key);
           break;
 
@@ -213,6 +251,7 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
 
       switch (fieldKinds[key]) {
         case 'primitive':
+        case 'dirtyEntity': // restore reference — same as primitive
           raw[key] = snap;
           break;
 
@@ -239,7 +278,7 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
     }
   }
 
-  return new Proxy(entity as DirtyEntity<T>, {
+  const proxy = new Proxy(entity as DirtyEntity<T>, {
     get(target, prop, receiver) {
       if (typeof prop === 'symbol') return Reflect.get(target, prop, receiver);
       if (prop === 'isDirty') return computeDirtyFields().length > 0;
@@ -273,4 +312,7 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
       return Reflect.getOwnPropertyDescriptor(target, prop);
     },
   });
+
+  BRAND.add(proxy);
+  return proxy;
 }
