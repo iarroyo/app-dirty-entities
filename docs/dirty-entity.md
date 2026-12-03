@@ -51,11 +51,23 @@ All three are injected by the proxy and do not exist on the original entity.
 | Nested `DirtyEntity` (single field) | Reference equality + `nested.isDirty` | Same ref → `nested.reset()`; replaced ref → restore original |
 | Array of `DirtyEntity` elements | Per-element `Object.is` + `element.isDirty` | Splice to snapshot, then `element.reset()` on each |
 
-**Plain objects are not allowed as field values.** The utility throws at creation time:
+**Plain objects are supported but only tracked by reference.** The utility emits a warning at creation time and falls back to `Object.is` comparison (same behaviour as a primitive):
 
 ```
-[dirtyEntity] Field "address" is a plain object.
-Wrap it with dirtyEntity() first and pass the result as the field value.
+[dirtyEntity] Field "address" is a plain object and will only be tracked by reference.
+Internal mutations will not be detected.
+Wrap it with dirtyEntity() if you need to track nested changes.
+```
+
+```ts
+const address = { city: 'NY' };
+const user = dirtyEntity({ address }); // ⚠ warns
+
+address.city = 'LA';   // internal mutation — NOT detected
+user.isDirty;          // false
+
+user.address = { city: 'LA' }; // reference replaced — detected
+user.isDirty;                  // true
 ```
 
 ---
@@ -168,10 +180,10 @@ user.isDirty; // true
 
 The utility validates the entity at creation time and throws for unsupported shapes.
 
-| Violation | Error message |
+| Violation | Behaviour |
 |---|---|
-| Symbol-keyed property | `Symbol-keyed properties are not supported: [Symbol(id)]` |
-| Plain object field value | `Field "address" is a plain object. Wrap it with dirtyEntity() first` |
+| Symbol-keyed property | Throws: `Symbol-keyed properties are not supported: [Symbol(id)]` |
+| Plain object field value | Warns and falls back to reference-only tracking |
 
 ---
 

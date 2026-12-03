@@ -179,11 +179,15 @@ export function dirtyEntity<T extends object>(entity: T): DirtyEntity<T> {
       fieldKinds[key] = 'set';
       snapshots[key] = new Set(v);
     } else if (typeof v === 'object' && v !== null) {
-      // Plain object — not a supported value type
-      throw new Error(
-        `[dirtyEntity] Field "${key}" is a plain object. ` +
-          `Wrap it with dirtyEntity() first and pass the result as the field value.`,
+      // Plain object — tracked by reference only. Internal mutations are
+      // not detected. Wrap with dirtyEntity() to track nested changes.
+      console.warn(
+        `[dirtyEntity] Field "${key}" is a plain object and will only be tracked by reference. ` +
+          `Internal mutations will not be detected. ` +
+          `Wrap it with dirtyEntity() if you need to track nested changes.`,
       );
+      fieldKinds[key] = 'primitive';
+      snapshots[key] = v;
     } else {
       fieldKinds[key] = 'primitive';
       snapshots[key] = v;

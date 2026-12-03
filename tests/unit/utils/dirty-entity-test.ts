@@ -196,23 +196,39 @@ module('Unit | Utility | dirty-entity', function (hooks) {
       );
     });
 
-    test('throws when a field value is a plain object', function (assert) {
-      const entity = { address: { city: 'NY' } } as unknown as Record<
-        string,
-        string
-      >;
-      assert.throws(
-        () => dirtyEntity(entity),
-        /Field "address" is a plain object/,
-      );
+    test('warns when a field value is a plain object', function (assert) {
+      const original = console.warn;
+      const warnings: string[] = [];
+      console.warn = (...args: unknown[]) => warnings.push(String(args[0]));
+
+      const address = { city: 'NY' };
+      dirtyEntity({ address } as unknown as Record<string, string>);
+
+      console.warn = original;
+      assert.true(warnings.some((w) => w.includes('Field "address"')));
+      assert.true(warnings.some((w) => w.includes('only be tracked by reference')));
     });
 
-    test('throws with a helpful message pointing to the offending field', function (assert) {
-      const entity = { name: 'Alice', config: { debug: true } } as unknown as Record<
-        string,
-        string
-      >;
-      assert.throws(() => dirtyEntity(entity), /Field "config"/);
+    test('plain object field is clean when the same reference is kept', function (assert) {
+      const address = { city: 'NY' };
+      const e = dirtyEntity({ address } as unknown as Record<string, string>);
+      assert.false(e.isDirty);
+    });
+
+    test('plain object field is dirty when the reference is replaced', function (assert) {
+      const e = dirtyEntity(
+        { address: { city: 'NY' } } as unknown as Record<string, string>,
+      );
+      (e as unknown as Record<string, unknown>)['address'] = { city: 'LA' };
+      assert.true(e.isDirty);
+      assert.deepEqual(e.dirtyFields, ['address']);
+    });
+
+    test('plain object field internal mutation is NOT detected', function (assert) {
+      const address = { city: 'NY' };
+      const e = dirtyEntity({ address } as unknown as Record<string, string>);
+      address.city = 'LA'; // mutate in-place — reference unchanged
+      assert.false(e.isDirty);
     });
   });
 
