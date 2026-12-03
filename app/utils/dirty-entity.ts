@@ -4,17 +4,6 @@
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined;
 
-/** Supported property value types for a dirty-tracked entity. */
-export type SupportedValue =
-  | Primitive
-  | Array<unknown>
-  | Map<unknown, unknown>
-  | Set<unknown>
-  | DirtyEntity<EntityShape>; // nested wrapped entity — compared by reference
-
-/** Constraint for the plain-object shape passed to `dirtyEntity`. */
-export type EntityShape = Record<string, SupportedValue>;
-
 /** Meta-properties added to the wrapped entity. */
 export interface DirtyEntityMeta {
   /** `true` when at least one field differs from its original value. */
@@ -24,6 +13,23 @@ export interface DirtyEntityMeta {
   /** Reset all fields back to the original values provided at creation. */
   reset(): void;
 }
+
+/**
+ * Supported property value types for a dirty-tracked entity.
+ *
+ * `DirtyEntityMeta` (not the full `DirtyEntity<EntityShape>`) is used here
+ * to avoid a circular type alias: SupportedValue → EntityShape → SupportedValue.
+ * Runtime detection of nested entities uses the BRAND WeakSet.
+ */
+export type SupportedValue =
+  | Primitive
+  | Array<unknown>
+  | Map<unknown, unknown>
+  | Set<unknown>
+  | DirtyEntityMeta; // nested dirty-tracked entity — compared by reference
+
+/** Constraint for the plain-object shape passed to `dirtyEntity`. */
+export type EntityShape = Record<string, SupportedValue>;
 
 /**
  * A dirty-tracked entity: all original properties plus `isDirty`,
