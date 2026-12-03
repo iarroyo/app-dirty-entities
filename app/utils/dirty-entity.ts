@@ -17,7 +17,7 @@ export interface DirtyEntityMeta {
 /**
  * Supported property value types for a dirty-tracked entity.
  *
- * `DirtyEntityMeta` (not the full `DirtyEntity<EntityShape>`) is used here
+ * `DirtyEntityMeta` (not the full `DirtyEntity<object>`) is used here
  * to avoid a circular type alias: SupportedValue → EntityShape → SupportedValue.
  * Runtime detection of nested entities uses the BRAND WeakSet.
  */
@@ -35,7 +35,7 @@ export type EntityShape = Record<string, SupportedValue>;
  * A dirty-tracked entity: all original properties plus `isDirty`,
  * `dirtyFields`, and `reset()`.
  */
-export type DirtyEntity<T extends EntityShape> = T & DirtyEntityMeta;
+export type DirtyEntity<T extends object> = T & DirtyEntityMeta;
 
 // ---------------------------------------------------------------------------
 // Internal brand — identifies proxies created by dirtyEntity at runtime
@@ -44,7 +44,7 @@ export type DirtyEntity<T extends EntityShape> = T & DirtyEntityMeta;
 const BRAND = new WeakSet<object>();
 
 /** Returns true if the value is a proxy produced by `dirtyEntity`. */
-function isDirtyEntity(value: unknown): value is DirtyEntity<EntityShape> {
+function isDirtyEntity(value: unknown): value is DirtyEntity<object> {
   return typeof value === 'object' && value !== null && BRAND.has(value);
 }
 
@@ -55,9 +55,10 @@ function isDirtyEntity(value: unknown): value is DirtyEntity<EntityShape> {
 function shallowArrayEqual(a: unknown[], b: unknown[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (!Object.is(a[i], b[i])) return false;
+    const el = a[i];
+    if (!Object.is(el, b[i])) return false;
     // Same reference but element is a DirtyEntity with internal changes
-    if (isDirtyEntity(a[i]) && a[i].isDirty) return false;
+    if (isDirtyEntity(el) && el.isDirty) return false;
   }
   return true;
 }
@@ -156,7 +157,7 @@ function collectKeys(entity: object): string[] {
  * address.isDirty;   // true  (city changed)
  * ```
  */
-export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
+export function dirtyEntity<T extends object>(entity: T): DirtyEntity<T> {
   const fieldKinds: Record<string, FieldKind> = {};
 
   // Plain (non-reactive) snapshots used for dirty comparison
@@ -204,8 +205,8 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
           break;
 
         case 'dirtyEntity': {
-          const nested = current as DirtyEntity<EntityShape>;
-          const snap = snapshots[key] as DirtyEntity<EntityShape>;
+          const nested = current as DirtyEntity<object>;
+          const snap = snapshots[key] as DirtyEntity<object>;
           if (!Object.is(nested, snap) || nested.isDirty) dirty.push(key);
           break;
         }
@@ -257,7 +258,7 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
           break;
 
         case 'dirtyEntity': {
-          const snap = snapshots[key] as DirtyEntity<EntityShape>;
+          const snap = snapshots[key] as DirtyEntity<object>;
           if (Object.is(raw[key], snap)) {
             // Same reference — recursively reset the nested entity
             snap.reset();
