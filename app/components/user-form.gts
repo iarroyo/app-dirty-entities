@@ -31,6 +31,13 @@ function makeUser(values: UserShape = INITIAL_USER) {
 }
 
 // ---------------------------------------------------------------------------
+// Shared input classes
+// ---------------------------------------------------------------------------
+
+const inputCls =
+  'w-full px-3 py-2 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/[.15]';
+
+// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -128,84 +135,97 @@ export default class UserForm extends Component {
   // ---- template -----------------------------------------------------------
 
   <template>
-    <div class='demo'>
-      <header class='demo-header'>
-        <h1>User Profile</h1>
-        <p class='demo-subtitle'>Edit the form — the status panel reacts in real time.</p>
+    <div class='max-w-[920px] mx-auto px-5 py-10 bg-slate-100 min-h-screen'>
+
+      <header class='mb-8'>
+        <h1 class='text-[1.75rem] font-bold text-slate-900 tracking-tight'>User Profile</h1>
+        <p class='mt-1 text-slate-500 text-[0.9375rem]'>Edit the form — the status panel reacts in real time.</p>
       </header>
 
-      <div class='demo-layout'>
+      <div class='grid grid-cols-[1fr_272px] gap-6 items-start'>
 
         {{! ── FORM ─────────────────────────────────────────────────────── }}
-        <form class='user-form' novalidate>
+        <form class='bg-white rounded-[14px] p-[1.875rem] shadow-sm' novalidate>
 
-          <div class='field'>
-            <label for='name'>Name</label>
+          {{! Name }}
+          <div class='mb-[1.375rem]'>
+            <label for='name' class='block text-sm font-medium text-gray-700 mb-1.5'>Name</label>
             <input
               id='name'
               type='text'
+              class={{inputCls}}
               value={{this.user.name}}
               {{on 'input' this.handleName}}
             />
           </div>
 
-          <div class='field'>
-            <label for='email'>Email</label>
+          {{! Email }}
+          <div class='mb-[1.375rem]'>
+            <label for='email' class='block text-sm font-medium text-gray-700 mb-1.5'>Email</label>
             <input
               id='email'
               type='email'
+              class={{inputCls}}
               value={{this.user.email}}
               {{on 'input' this.handleEmail}}
             />
           </div>
 
-          <div class='field'>
-            <label for='age'>Age</label>
+          {{! Age }}
+          <div class='mb-[1.375rem]'>
+            <label for='age' class='block text-sm font-medium text-gray-700 mb-1.5'>Age</label>
             <input
               id='age'
               type='number'
               min='0'
               max='120'
+              class='w-24 px-3 py-2 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/[.15]'
               value={{this.user.age}}
               {{on 'input' this.handleAge}}
             />
           </div>
 
-          <div class='field'>
-            <label for='bio'>Bio</label>
+          {{! Bio }}
+          <div class='mb-[1.375rem]'>
+            <label for='bio' class='block text-sm font-medium text-gray-700 mb-1.5'>Bio</label>
             <textarea
               id='bio'
               rows='3'
+              class='w-full px-3 py-2 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white outline-none resize-y transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/[.15]'
               value={{this.user.bio}}
               {{on 'input' this.handleBio}}
             ></textarea>
           </div>
 
-          <div class='field'>
-            <span class='field-label'>Role</span>
-            <div class='radio-group'>
-              <label class='radio-label'>
+          {{! Role }}
+          <div class='mb-[1.375rem]'>
+            <span class='block text-sm font-medium text-gray-700 mb-1.5'>Role</span>
+            <div class='flex gap-6 flex-wrap'>
+              <label class='flex items-center gap-1.5 text-[0.9375rem] cursor-pointer text-gray-700'>
                 <input
                   type='radio'
                   name='role'
+                  class='accent-indigo-500 w-4 h-4 cursor-pointer'
                   checked={{this.isViewer}}
                   {{on 'change' (fn this.setRole 'viewer')}}
                 />
                 Viewer
               </label>
-              <label class='radio-label'>
+              <label class='flex items-center gap-1.5 text-[0.9375rem] cursor-pointer text-gray-700'>
                 <input
                   type='radio'
                   name='role'
+                  class='accent-indigo-500 w-4 h-4 cursor-pointer'
                   checked={{this.isEditor}}
                   {{on 'change' (fn this.setRole 'editor')}}
                 />
                 Editor
               </label>
-              <label class='radio-label'>
+              <label class='flex items-center gap-1.5 text-[0.9375rem] cursor-pointer text-gray-700'>
                 <input
                   type='radio'
                   name='role'
+                  class='accent-indigo-500 w-4 h-4 cursor-pointer'
                   checked={{this.isAdmin}}
                   {{on 'change' (fn this.setRole 'admin')}}
                 />
@@ -214,30 +234,35 @@ export default class UserForm extends Component {
             </div>
           </div>
 
-          <div class='field'>
-            <span class='field-label'>Tags</span>
-            <div class='tags-list'>
+          {{! Tags }}
+          <div>
+            <span class='block text-sm font-medium text-gray-700 mb-1.5'>Tags</span>
+            <div class='flex flex-wrap gap-2 min-h-[2rem] mb-2.5'>
               {{#each this.user.tags as |tag|}}
-                <span class='tag'>
+                <span class='inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-full text-[0.8125rem] font-medium'>
                   {{tag}}
                   <button
                     type='button'
-                    class='tag-remove'
+                    class='bg-transparent border-0 cursor-pointer text-indigo-500 text-base leading-none flex items-center opacity-70 hover:opacity-100 hover:text-red-500 transition-[opacity,color] pl-0.5'
                     {{on 'click' (fn this.removeTag tag)}}
                   >×</button>
                 </span>
               {{/each}}
             </div>
-            <div class='tags-input-row'>
+            <div class='flex gap-2'>
               <input
                 type='text'
-                class='tag-input'
+                class='flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/[.15]'
                 placeholder='New tag…'
                 value={{this.newTagInput}}
                 {{on 'input' this.handleNewTagInput}}
                 {{on 'keydown' this.handleTagKeydown}}
               />
-              <button type='button' class='btn-add-tag' {{on 'click' this.addTag}}>
+              <button
+                type='button'
+                class='px-4 py-2 bg-indigo-500 text-white border-0 rounded-lg text-sm font-medium cursor-pointer hover:bg-indigo-700 whitespace-nowrap transition-colors'
+                {{on 'click' this.addTag}}
+              >
                 Add
               </button>
             </div>
@@ -246,28 +271,35 @@ export default class UserForm extends Component {
         </form>
 
         {{! ── STATUS PANEL ─────────────────────────────────────────────── }}
-        <aside class='status-panel'>
-          <h2 class='status-title'>Entity Status</h2>
+        <aside class='bg-white rounded-[14px] p-6 shadow-sm sticky top-5'>
+          <h2 class='text-[0.9375rem] font-semibold text-slate-900 mb-4'>Entity Status</h2>
 
-          <div class='status-badge {{if this.user.isDirty "is-dirty" "is-clean"}}'>
+          <div
+            class='{{if this.user.isDirty "bg-orange-50 text-orange-700" "bg-green-50 text-green-600"}} px-3.5 py-2 rounded-lg text-sm font-medium text-center mb-[1.125rem] transition-[background,color]'
+          >
             {{if this.user.isDirty '● Unsaved changes' '✓ Up to date'}}
           </div>
 
           {{#if this.user.isDirty}}
-            <div class='dirty-fields'>
-              <p class='dirty-fields-label'>Dirty fields</p>
-              <ul>
+            <div class='mb-[1.125rem]'>
+              <p class='text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-slate-400 mb-2'>
+                Dirty fields
+              </p>
+              <ul class='list-none'>
                 {{#each this.user.dirtyFields as |field|}}
-                  <li class='dirty-field-item'>{{field}}</li>
+                  <li class='flex items-center gap-2 py-[0.3125rem] text-sm text-gray-700 border-b border-slate-100 last:border-b-0'>
+                    <span class='w-1.5 h-1.5 rounded-full bg-orange-400 shrink-0'></span>
+                    {{field}}
+                  </li>
                 {{/each}}
               </ul>
             </div>
           {{/if}}
 
-          <div class='status-actions'>
+          <div class='flex gap-2'>
             <button
               type='button'
-              class='btn btn-secondary'
+              class='flex-1 px-4 py-[0.5625rem] border-0 rounded-lg text-sm font-medium cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition-[background,opacity]'
               disabled={{unless this.user.isDirty true}}
               {{on 'click' this.reset}}
             >
@@ -275,7 +307,7 @@ export default class UserForm extends Component {
             </button>
             <button
               type='button'
-              class='btn btn-primary'
+              class='flex-1 px-4 py-[0.5625rem] border-0 rounded-lg text-sm font-medium cursor-pointer bg-indigo-500 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-[background,opacity]'
               disabled={{unless this.user.isDirty true}}
               {{on 'click' this.save}}
             >
@@ -284,7 +316,7 @@ export default class UserForm extends Component {
           </div>
 
           {{#if this.savedTime}}
-            <p class='saved-notice'>Saved at {{this.savedTime}}</p>
+            <p class='mt-3.5 text-[0.8125rem] text-green-600 text-center'>Saved at {{this.savedTime}}</p>
           {{/if}}
         </aside>
 
