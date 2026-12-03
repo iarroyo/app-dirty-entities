@@ -204,9 +204,15 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
 
       switch (fieldKinds[key]) {
         case 'primitive':
-        case 'dirtyEntity': // reference equality — same as primitive
           if (!Object.is(current, snapshots[key])) dirty.push(key);
           break;
+
+        case 'dirtyEntity': {
+          const nested = current as DirtyEntity<EntityShape>;
+          const snap = snapshots[key] as DirtyEntity<EntityShape>;
+          if (!Object.is(nested, snap) || nested.isDirty) dirty.push(key);
+          break;
+        }
 
         case 'array':
           if (
@@ -251,9 +257,20 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
 
       switch (fieldKinds[key]) {
         case 'primitive':
-        case 'dirtyEntity': // restore reference — same as primitive
           raw[key] = snap;
           break;
+
+        case 'dirtyEntity': {
+          const snap = snapshots[key] as DirtyEntity<EntityShape>;
+          if (Object.is(raw[key], snap)) {
+            // Same reference — recursively reset the nested entity
+            snap.reset();
+          } else {
+            // Reference was replaced — restore the original reference
+            raw[key] = snap;
+          }
+          break;
+        }
 
         case 'array': {
           const arr = raw[key] as unknown[];

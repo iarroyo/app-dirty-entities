@@ -226,11 +226,18 @@ module('Unit | Utility | dirty-entity', function (hooks) {
       assert.ok(dirtyEntity({ name: 'Alice', address }));
     });
 
-    test('is not dirty when nested reference is unchanged', function (assert) {
+    test('is clean when nested reference is unchanged and nested entity is clean', function (assert) {
+      const address = dirtyEntity({ city: 'NY' });
+      const user = dirtyEntity({ name: 'Alice', address });
+      assert.false(user.isDirty);
+    });
+
+    test('is dirty when nested entity has internal changes', function (assert) {
       const address = dirtyEntity({ city: 'NY' });
       const user = dirtyEntity({ name: 'Alice', address });
       address.city = 'LA';
-      assert.false(user.isDirty);
+      assert.true(user.isDirty);
+      assert.deepEqual(user.dirtyFields, ['address']);
     });
 
     test('is dirty when nested reference is replaced', function (assert) {
@@ -239,6 +246,16 @@ module('Unit | Utility | dirty-entity', function (hooks) {
       user.address = dirtyEntity({ city: 'LA' });
       assert.true(user.isDirty);
       assert.deepEqual(user.dirtyFields, ['address']);
+    });
+
+    test('reset() recursively resets a nested dirty entity', function (assert) {
+      const address = dirtyEntity({ city: 'NY' });
+      const user = dirtyEntity({ name: 'Alice', address });
+      address.city = 'LA';
+      user.reset();
+      assert.false(user.isDirty);
+      assert.false(address.isDirty);
+      assert.strictEqual(address.city, 'NY');
     });
 
     test('reset() restores the original nested reference', function (assert) {
