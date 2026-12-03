@@ -270,6 +270,61 @@ module('Unit | Utility | dirty-entity', function (hooks) {
   });
 
   // -------------------------------------------------------------------------
+  // array of DirtyEntities
+  // -------------------------------------------------------------------------
+
+  module('array of DirtyEntities', function () {
+    test('is clean when all elements are clean', function (assert) {
+      const tags = [dirtyEntity({ label: 'ts' }), dirtyEntity({ label: 'ember' })];
+      const user = dirtyEntity({ name: 'Alice', tags });
+      assert.false(user.isDirty);
+    });
+
+    test('is dirty when an element has internal changes', function (assert) {
+      const tags = [dirtyEntity({ label: 'ts' }), dirtyEntity({ label: 'ember' })];
+      const user = dirtyEntity({ name: 'Alice', tags });
+      tags[0]!.label = 'typescript';
+      assert.true(user.isDirty);
+      assert.deepEqual(user.dirtyFields, ['tags']);
+    });
+
+    test('is dirty when an element is replaced in the array', function (assert) {
+      const tags = [dirtyEntity({ label: 'ts' })];
+      const user = dirtyEntity({ name: 'Alice', tags });
+      user.tags[0] = dirtyEntity({ label: 'ember' });
+      assert.true(user.isDirty);
+    });
+
+    test('is dirty when an element is added', function (assert) {
+      const tags = [dirtyEntity({ label: 'ts' })];
+      const user = dirtyEntity({ name: 'Alice', tags });
+      user.tags.push(dirtyEntity({ label: 'ember' }));
+      assert.true(user.isDirty);
+    });
+
+    test('reset() restores the array and resets dirty elements', function (assert) {
+      const tags = [dirtyEntity({ label: 'ts' }), dirtyEntity({ label: 'ember' })];
+      const user = dirtyEntity({ name: 'Alice', tags });
+      tags[0]!.label = 'typescript';
+      user.reset();
+      assert.false(user.isDirty);
+      assert.false(tags[0]!.isDirty);
+      assert.strictEqual(tags[0]!.label, 'ts');
+    });
+
+    test('reset() removes added elements and resets remaining', function (assert) {
+      const original = dirtyEntity({ label: 'ts' });
+      const user = dirtyEntity({ name: 'Alice', tags: [original] });
+      user.tags.push(dirtyEntity({ label: 'ember' }));
+      original.label = 'typescript';
+      user.reset();
+      assert.false(user.isDirty);
+      assert.strictEqual(user.tags.length, 1);
+      assert.strictEqual(user.tags[0]!.label, 'ts');
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // reset()
   // -------------------------------------------------------------------------
 

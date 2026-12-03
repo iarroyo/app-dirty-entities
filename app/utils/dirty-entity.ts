@@ -56,6 +56,8 @@ function shallowArrayEqual(a: unknown[], b: unknown[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (!Object.is(a[i], b[i])) return false;
+    // Same reference but element is a DirtyEntity with internal changes
+    if (isDirtyEntity(a[i]) && a[i].isDirty) return false;
   }
   return true;
 }
@@ -269,6 +271,10 @@ export function dirtyEntity<T extends EntityShape>(entity: T): DirtyEntity<T> {
         case 'array': {
           const arr = raw[key] as unknown[];
           arr.splice(0, arr.length, ...(snap as unknown[]));
+          // Recursively reset any DirtyEntity elements
+          for (const el of arr) {
+            if (isDirtyEntity(el)) el.reset();
+          }
           break;
         }
 
